@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Campus Room Availability Checker</title>
+<style>
+  :root { --bg:#f5f7fa; --card:#fff; --ink:#1b2430; --muted:#5b6675; --line:#d9dfe7;
+          --ok-bg:#e6f6ec; --ok:#12633a; --no-bg:#fdecec; --no:#9b1c1c; --accent:#0b5cad; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#10151c; --card:#18202a; --ink:#e8edf3; --muted:#9aa6b5; --line:#2c3745;
+            --ok-bg:#12301f; --ok:#7fe0a6; --no-bg:#3a1717; --no:#ff9b9b; --accent:#5aa6ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; color: var(--muted); }
+  .grid { display:grid; grid-template-columns: 1fr; gap:16px; }
+  @media (min-width: 640px) { .grid { grid-template-columns: 1.2fr 1fr; } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  h2 { font-size:1rem; margin:0 0 12px; }
+  label { display:block; font-weight:600; margin: 12px 0 4px; }
+  input, select, button { width:100%; font:inherit; padding:10px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline:3px solid var(--accent); outline-offset:1px; }
+  button { margin-top:16px; background:var(--accent); color:#fff; border:0; font-weight:600; cursor:pointer; }
+  .hint { font-size:.875rem; color:var(--muted); margin:4px 0 0; }
+  #result { margin-top:16px; padding:12px; border-radius:8px; min-height:3rem; }
+  #result.ok { background:var(--ok-bg); color:var(--ok); }
+  #result.no { background:var(--no-bg); color:var(--no); }
+  #result strong { display:block; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; justify-content:space-between; gap:8px; padding:8px; border:1px solid var(--line); border-radius:8px; margin-bottom:8px; }
+  li.hit { border-color:var(--no); }
+  li span:last-child { font-variant-numeric: tabular-nums; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Room Availability Checker</h1>
+  <p class="sub">Fictional data only. Current time is <span id="now"></span>.</p>
+  <div class="grid">
+    <section aria-labelledby="form-h">
+      <h2 id="form-h">Check a time slot</h2>
+      <label for="room">Room</label>
+      <select id="room">
+        <option value="open">Engineering Lab 201</option>
+        <option value="blocked">Music Practice Room 2 (blocked)</option>
+      </select>
+      <label for="start">Start time (24-hour, HH:MM)</label>
+      <input id="start" type="text" inputmode="numeric" placeholder="12:45" autocomplete="off" maxlength="5">
+      <label for="duration">Duration (minutes, 1-120)</label>
+      <input id="duration" type="text" inputmode="numeric" placeholder="60" autocomplete="off" maxlength="4">
+      <button id="check" type="button">Check availability</button>
+      <div id="result" role="status" aria-live="polite"></div>
+    </section>
+    <section aria-labelledby="book-h">
+      <h2 id="book-h">Existing bookings (read-only)</h2>
+      <ul id="bookings"></ul>
+    </section>
+  </div>
+</main>
+<script src="rules.js"></script>
+<script>
+  const R = window.Rules;
+  const $ = id => document.getElementById(id);
+  $('now').textContent = R.fmt(R.NOW);
+
+  function renderBookings(hitTitle) {
+    const ul = $('bookings'); ul.textContent = '';
+    R.BOOKINGS.forEach(b => {
+      const li = document.createElement('li');
+      if (b.title === hitTitle) li.className = 'hit';
+      const a = document.createElement('span'); a.textContent = b.title;
+      const t = document.createElement('span'); t.textContent = R.fmt(b.start) + '-' + R.fmt(b.end);
+      li.append(a, t); ul.append(li);
+    });
+  }
+
+  $('check').addEventListener('click', () => {
+    const durRaw = $('duration').value.trim();
+    const duration = /^-?\d+$/.test(durRaw) ? Number(durRaw) : NaN;
+    const blocked = $('room').value === 'blocked';
+    const res = R.checkAvailability($('start').value, duration, blocked);
+    const box = $('result');
+    box.className = res.isAvailable ? 'ok' : 'no';
+    box.textContent = '';                       // textContent only: never innerHTML
+    const head = document.createElement('strong');
+    head.textContent = res.isAvailable ? 'Available' : 'Unavailable';
+    const msg = document.createElement('span');
+    msg.textContent = res.message + ' [' + res.reasonCode + ']';
+    box.append(head, msg);
+    const hit = res.reasonCode === 'OVERLAP' ? (R.BOOKINGS.find(b => res.message.includes(b.title)) || {}).title : null;
+    renderBookings(hit);
+  });
+  renderBookings(null);
+</script>
+</body>
+</html>
